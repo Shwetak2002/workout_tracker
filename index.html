@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Workout Tracker</title>
+
+<link rel="manifest" href="manifest.json">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:system-ui;
+background:#0f0f10;
+color:#f3f3f3;
+margin:0;
+}
+
+header{
+background:#17171a;
+padding:16px;
+text-align:center;
+font-size:20px;
+font-weight:600;
+}
+
+.container{
+padding:15px;
+max-width:700px;
+margin:auto;
+}
+
+button{
+background:#3b82f6;
+border:none;
+padding:10px 14px;
+border-radius:8px;
+color:white;
+margin:4px;
+cursor:pointer;
+}
+
+.exercise{
+background:#1b1b1f;
+padding:14px;
+margin-top:14px;
+border-radius:10px;
+}
+
+.exercise-title{
+font-size:16px;
+font-weight:600;
+cursor:pointer;
+color:#60a5fa;
+}
+
+.exercise-title:hover{
+text-decoration:underline;
+}
+
+.small{
+font-size:12px;
+color:#aaa;
+}
+
+input{
+padding:7px;
+margin:6px;
+border-radius:6px;
+border:none;
+width:70px;
+background:#2b2b2f;
+color:white;
+}
+
+.history{
+margin-top:8px;
+font-size:12px;
+color:#bbb;
+}
+
+.pr{
+color:#22c55e;
+font-weight:600;
+}
+
+.chartBox{
+margin-top:10px;
+background:#141418;
+padding:10px;
+border-radius:8px;
+display:none;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>Workout Tracker</header>
+
+<div class="container">
+
+<h3>Workout</h3>
+
+<button onclick="startWorkout('Push A')">Push A</button>
+<button onclick="startWorkout('Push B')">Push B</button>
+<button onclick="startWorkout('Pull A')">Pull A</button>
+<button onclick="startWorkout('Pull B')">Pull B</button>
+
+<div id="workout"></div>
+
+</div>
+
+<script>
+
+const workouts={
+
+"Push A":[
+{name:"Flat DB Press",min:8,max:10},
+{name:"Seated Machine Press",min:10,max:12},
+{name:"DB Fly",min:10,max:12},
+{name:"Cable Lateral Raise",min:12,max:15},
+{name:"Katana Tricep Extension",min:10,max:12}
+],
+
+"Push B":[
+{name:"Incline DB Press",min:8,max:10},
+{name:"Arnold Press",min:10,max:12},
+{name:"Reverse Cable Fly",min:15,max:20},
+{name:"Cable Fly",min:12,max:15},
+{name:"Tricep Pushdown",min:10,max:12}
+],
+
+"Pull A":[
+{name:"Lat Pulldown",min:10,max:12},
+{name:"Single Arm Row",min:10,max:12},
+{name:"Lat Pullover",min:12,max:15},
+{name:"Hammer Curl",min:10,max:12},
+{name:"Preacher Curl",min:10,max:12}
+],
+
+"Pull B":[
+{name:"Chest Supported Row",min:10,max:12},
+{name:"Face Pull",min:15,max:20},
+{name:"EZ Bar Curl",min:8,max:10},
+{name:"Incline DB Curl",min:12,max:15}
+]
+
+}
+
+function getLogs(){
+return JSON.parse(localStorage.getItem("logs")||"{}")
+}
+
+function saveLogs(data){
+localStorage.setItem("logs",JSON.stringify(data))
+}
+
+function estimate1RM(weight,reps){
+return Math.round(weight*(1+reps/30))
+}
+
+function nextWeight(weight,reps,max){
+
+if(reps>=max) return weight+2.5
+return weight
+
+}
+
+function getLast(ex){
+
+let data=getLogs()
+
+if(!data[ex]) return null
+
+return data[ex][data[ex].length-1]
+
+}
+
+function getPR(ex){
+
+let data=getLogs()
+
+if(!data[ex]) return null
+
+let best=0
+
+data[ex].forEach(s=>{
+
+let e1=estimate1RM(s.weight,s.reps)
+
+if(e1>best) best=e1
+
+})
+
+return best
+
+}
+
+function toggleGraph(ex){
+
+let box=document.getElementById(ex+"_box")
+
+if(box.style.display==="block"){
+box.style.display="none"
+return
+}
+
+box.style.display="block"
+
+renderChart(ex)
+
+}
+
+function renderChart(ex){
+
+let data=getLogs()
+
+if(!data[ex]) return
+
+let labels=[]
+let values=[]
+
+data[ex].forEach(s=>{
+
+labels.push(new Date(s.date).toLocaleDateString())
+values.push(estimate1RM(s.weight,s.reps))
+
+})
+
+let ctx=document.getElementById(ex+"_chart")
+
+if(!ctx) return
+
+new Chart(ctx,{
+type:"line",
+data:{
+labels:labels,
+datasets:[{
+label:"Estimated 1RM",
+data:values,
+borderColor:"#3b82f6",
+backgroundColor:"rgba(59,130,246,0.2)"
+}]
+},
+options:{
+plugins:{legend:{display:false}},
+scales:{
+x:{ticks:{color:"#aaa"}},
+y:{ticks:{color:"#aaa"}}
+}
+}
+})
+
+}
+
+function startWorkout(type){
+
+let div=document.getElementById("workout")
+
+div.innerHTML=`<h3>${type}</h3>`
+
+workouts[type].forEach(ex=>{
+
+let last=getLast(ex.name)
+
+let pr=getPR(ex.name)
+
+let suggestion=""
+
+if(last){
+suggestion=`Next: ${nextWeight(last.weight,last.reps,ex.max)}kg × ${ex.min}-${ex.max}`
+}
+
+let historyHTML=""
+
+let data=getLogs()
+
+if(data[ex.name]){
+
+historyHTML+="History:<br>"
+
+data[ex.name].slice(-3).reverse().forEach(s=>{
+historyHTML+=`${s.weight}×${s.reps}<br>`
+})
+
+}
+
+div.innerHTML+=`
+
+<div class="exercise">
+
+<div class="exercise-title" onclick="toggleGraph('${ex.name}')">${ex.name}</div>
+
+<div class="small">Rep range ${ex.min}-${ex.max}</div>
+
+<div class="small">${suggestion}</div>
+
+<div class="small pr">PR est 1RM: ${pr?pr:"-"}</div>
+
+<input id="${ex.name}_w" value="${last?last.weight:""}">
+
+<input id="${ex.name}_r" placeholder="reps">
+
+<button onclick="logSet('${ex.name}',${ex.max})">Log</button>
+
+<div class="history">${historyHTML}</div>
+
+<div class="chartBox" id="${ex.name}_box">
+<canvas id="${ex.name}_chart" height="120"></canvas>
+</div>
+
+</div>
+
+`
+
+})
+
+}
+
+function logSet(ex,max){
+
+let w=parseFloat(document.getElementById(ex+"_w").value)
+let r=parseInt(document.getElementById(ex+"_r").value)
+
+if(!w||!r)return
+
+let data=getLogs()
+
+if(!data[ex]) data[ex]=[]
+
+data[ex].push({
+weight:w,
+reps:r,
+date:Date.now()
+})
+
+saveLogs(data)
+
+startWorkout(document.querySelector("h3").innerText)
+
+}
+
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("service-worker.js")
+}
+
+</script>
+
+</body>
+</html>
